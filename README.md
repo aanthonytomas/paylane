@@ -55,7 +55,7 @@ Key decisions are recorded in [`docs/adr`](docs/adr):
 
 ## Run locally
 
-Requirements: Docker Desktop, Go 1.24+, Java 21, Node 22+.
+Requirements: Docker Desktop, Go 1.27+, Java 21, Node 22+.
 
 ```bash
 cp .env.example .env

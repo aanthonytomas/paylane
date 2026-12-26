@@ -1,0 +1,83 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Java (services/billing) and web jobs are added when those projects are scaffolded in Phase 1;
+# the deploy job is added once the Render and Vercel projects are connected.
+jobs:
+  go:
+    name: go (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [core]
+    defaults:
+      run:
+        working-directory: services/${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: services/${{ matrix.service }}/go.mod
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - name: vet
+        run: go vet ./...
+      - name: test
+        run: go test -race -coverprofile=coverage.out ./...
+      - name: build
+        run: go build ./...
+
+  image:
+    name: image (${{ matrix.service }})
+    needs: go
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [core]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: build image
+        run: docker build -t paylane/${{ matrix.service }}:ci services/${{ matrix.service }}
+      - name: scan image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: paylane/${{ matrix.service }}:ci
+          severity: CRITICAL,HIGH
+          exit-code: "1"
+          ignore-unfixed: true
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: gitleaks (open-source CLI, no license needed)
+        run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.21.2 git /repo --redact --verbose
+
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: validate compose file
+        run: POSTGRES_PASSWORD=ci docker compose -f deploy/compose/docker-compose.yml config --quiet
+      - name: smoke test
+        run: |
+          POSTGRES_PASSWORD=ci docker compose -f deploy/compose/docker-compose.yml up -d --build --wait postgres core
+          curl -fsS localhost:8080/healthz
+          curl -fsS -o /dev/null -w '%{http_code}\n' localhost:8080/nope | grep -q 404
+      - name: logs on failure
+        if: failure()
+        run: POSTGRES_PASSWORD=ci docker compose -f deploy/compose/docker-compose.yml logs

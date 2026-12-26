@@ -1,0 +1,50 @@
+# Local development stack: the same shape as production, offline.
+#   Production            Local
+#   Neon Postgres    ->   postgres
+#   Upstash QStash   ->   qstash (local dev server)
+#   Resend           ->   mailpit (inbox at http://localhost:8025)
+#
+# Usage, from the repo root:
+#   cp .env.example .env
+#   docker compose -f deploy/compose/docker-compose.yml --env-file .env up --build
+name: paylane
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: paylane
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: paylane
+      SERVICE_DB_PASSWORD: ${POSTGRES_PASSWORD}
+    ports: ["5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/init.sh:/docker-entrypoint-initdb.d/10-init.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U paylane -d paylane"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  qstash:
+    # Upstash's local QStash server: same API as production, no account needed.
+    image: public.ecr.aws/upstash/qstash:latest
+    command: ["qstash", "dev"]
+    ports: ["8081:8080"]
+
+  mailpit:
+    image: axllent/mailpit:v1.21.0
+    ports: ["8025:8025", "1025:1025"]
+
+  core:
+    build: ../../services/core
+    environment:
+      PORT: "8080"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    ports: ["8080:8080"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+volumes:
+  pgdata:
