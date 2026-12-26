@@ -1,0 +1,24 @@
+# secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+terraform.tfvars
+*.tfstate*
+.terraform/
+# build
+bin/
+dist/
+target/
+build/
+.gradle/
+node_modules/
+.next/
+coverage/
+*.out
+# editors / os
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
