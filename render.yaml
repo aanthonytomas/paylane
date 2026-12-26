@@ -1,0 +1,19 @@
+# Render Blueprint: Paylane's backend on Render's free plan.
+# Secrets (DATABASE_URL, QStash keys, ...) are declared with sync: false and set in the
+# Render dashboard; they never live in git.
+services:
+  - type: web
+    name: paylane-core
+    runtime: docker
+    plan: free
+    region: ohio
+    rootDir: services/core
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    autoDeploy: true
+    buildFilter:
+      paths:
+        - services/core/**
+    envVars:
+      - key: LOG_LEVEL
+        value: info
