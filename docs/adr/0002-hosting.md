@@ -39,7 +39,7 @@ The AWS architecture is documented in `docs/diagrams` as the target at real scal
   Render free web service. Free services sleep when idle and consume no instance-hours while
   asleep, so neither service is kept warm; Upptime checks every 30 minutes, not every 5.
 - **Upstash Redis** allows one free database per account, already used by another project, and
-  deletes free databases after 14 days without activity. Paylane does not use Redis: idempotency
+  deletes free databases after 14 days without activity. Settlequill does not use Redis: idempotency
   keys are stored in Postgres (durable, which suits payments), billing uses Postgres advisory
   locks, and the rate limiter is in memory behind an interface (core runs as one instance).
 

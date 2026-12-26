@@ -2,27 +2,27 @@
 #   Production            Local
 #   Neon Postgres    ->   postgres
 #   Upstash QStash   ->   qstash (local dev server)
-#   Resend           ->   mailpit (inbox at http://localhost:8025)
+#   Brevo            ->   mailpit (inbox at http://localhost:8025)
 #
 # Usage, from the repo root:
 #   cp .env.example .env
 #   docker compose -f deploy/compose/docker-compose.yml --env-file .env up --build
-name: paylane
+name: settlequill
 
 services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: paylane
+      POSTGRES_USER: settlequill
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
-      POSTGRES_DB: paylane
+      POSTGRES_DB: settlequill
       SERVICE_DB_PASSWORD: ${POSTGRES_PASSWORD}
     ports: ["5432:5432"]
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./postgres/init.sh:/docker-entrypoint-initdb.d/10-init.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U paylane -d paylane"]
+      test: ["CMD-SHELL", "pg_isready -U settlequill -d settlequill"]
       interval: 5s
       timeout: 3s
       retries: 20

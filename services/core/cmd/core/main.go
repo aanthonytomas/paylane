@@ -1,4 +1,4 @@
-// Command core runs Paylane's Go modules (gateway, payments, ledger, fraud,
+// Command core runs Settlequill's Go modules (gateway, payments, ledger, fraud,
 // webhooks, notifications) in one process. Modules own their schemas and talk
 // through interfaces or events, so any of them can be extracted later (ADR-0001).
 //
@@ -16,7 +16,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/aanthonytomas/paylane/services/core/internal/gateway"
+	"github.com/aanthonytomas/settlequill/services/core/internal/gateway"
 )
 
 func main() {

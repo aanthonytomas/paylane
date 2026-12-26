@@ -1,4 +1,4 @@
-// Package gateway is the public HTTP edge of Paylane core: probes, request IDs,
+// Package gateway is the public HTTP edge of Settlequill core: probes, request IDs,
 // access logs, and (in later phases) auth, rate limiting and routing to modules.
 package gateway
 

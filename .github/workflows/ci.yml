@@ -49,11 +49,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: build image
-        run: docker build -t paylane/${{ matrix.service }}:ci services/${{ matrix.service }}
+        run: docker build -t settlequill/${{ matrix.service }}:ci services/${{ matrix.service }}
       - name: scan image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: paylane/${{ matrix.service }}:ci
+          image-ref: settlequill/${{ matrix.service }}:ci
           severity: CRITICAL,HIGH
           exit-code: "1"
           ignore-unfixed: true

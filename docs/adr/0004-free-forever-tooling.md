@@ -4,7 +4,7 @@
 - Date: 2026-12-26
 
 ## Context
-Paylane is a long-lived public showcase. If a tool's free trial or credits end, the live demo
+Settlequill is a long-lived public showcase. If a tool's free trial or credits end, the live demo
 breaks or starts costing money, possibly months after anyone is watching. Many SaaS "free" tiers
 are trials, credits, or plans that shrink over time.
 

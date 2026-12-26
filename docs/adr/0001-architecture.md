@@ -4,7 +4,7 @@
 - Date: 2026-12-26
 
 ## Context
-Paylane must show correctness under partial failure: a card network that times out, a process
+Settlequill must show correctness under partial failure: a card network that times out, a process
 that dies mid-request, an event delivered twice. It also has to run on managed free tiers, which
 give very few always-on service slots (see ADR-0002).
 

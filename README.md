@@ -1,10 +1,10 @@
-# Paylane
+# Settlequill
 
 A production-grade bills-and-subscriptions payment platform, built as an open portfolio project.
 Merchants bill customers, customers pay, every money movement lands in a double-entry ledger,
 and merchants receive signed webhooks. It runs publicly end to end on managed free tiers, at $0.
 
-> Synthetic data only. Paylane is a learning and showcase project, not a licensed payment processor.
+> Synthetic data only. Settlequill is a learning and showcase project, not a licensed payment processor.
 
 ## Why it exists
 
