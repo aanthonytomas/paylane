@@ -3,7 +3,7 @@
 Manages the parts of Settlequill that have a free, stable Terraform provider:
 
 | File | What it manages |
-|---|---|
+| --- | --- |
 | `neon.tf` | The Neon project (Postgres 18, `aws-us-east-2`, 6-hour restore window). `prevent_destroy` is on. |
 | `dns.tf` | The six `settlequill` records in the `anthonytomas.com` Cloudflare zone: `api`, `status`, and the four Brevo records under `mail.settlequill`. |
 
@@ -16,12 +16,14 @@ State is kept in Neon itself, in the `terraform_remote_state` schema (`pg` backe
 All of them come from environment variables. None go in this folder.
 
 | Variable | What it is | Scope |
-|---|---|---|
+| --- | --- | --- |
 | `NEON_API_KEY` | Neon API key | Account settings → API keys |
 | `CLOUDFLARE_API_TOKEN` | Cloudflare API token | Zone → Zone → Read and Zone → DNS → Edit, limited to `anthonytomas.com` |
 | `PG_CONN_STR` | Postgres connection string for state | The Neon **direct** (not pooled) URL with `sslmode=require` |
 
 In CI they're secrets in the `production` GitHub environment.
+
+The `pg` backend's driver doesn't send SNI, which Neon needs to route the connection. CI adds `options=endpoint%3D<endpoint-id>` to `PG_CONN_STR` for you. When running locally, add it yourself; the endpoint ID is the first part of the host (`ep-...`).
 
 ## Running
 
@@ -42,7 +44,7 @@ Everything already exists, so the first plan **imports** the Neon project and th
 Expected changes on that first plan:
 
 - `comment` added to each DNS record ("Managed by Terraform ...").
-- Possibly a quoting-only difference on the two TXT records, if Cloudflare stored them without quotes.
+- TXT values are written with surrounding quotes (`"\"...\""`) because that is how Cloudflare stores them; without the quotes every plan would show a change.
 
 Anything else, especially a replace (`-/+`) on the Neon project, means the code and the real setup differ. Stop and fix the code before applying.
 
