@@ -43,6 +43,17 @@ The AWS architecture is documented in `docs/diagrams` as the target at real scal
   keys are stored in Postgres (durable, which suits payments), billing uses Postgres advisory
   locks, and the rate limiter is in memory behind an interface (core runs as one instance).
 
+## Findings during setup (2026-12-27)
+- **Email sending domain** is `mail.settlequill.anthonytomas.com`, not the apex. The apex already
+  sends through another provider for a different site, and Brevo asks that a sending domain not be
+  shared. `settlequill.anthonytomas.com` itself will be a CNAME to Vercel, and a CNAME cannot sit
+  beside Brevo's verification TXT record. The verification code, DKIM (two CNAMEs) and DMARC (`p=none`
+  while warming up) are on the subdomain; Brevo reports the domain as authenticated.
+- **Upptime runs without a personal access token.** Its workflows use the built-in
+  `GITHUB_TOKEN` (repository default set to write). That token may not edit workflow files, so the
+  template self-update step is removed and its daily workflow disabled; Upptime is upgraded by hand.
+  This avoids storing a long-lived token with access to other repositories.
+
 ## Consequences
 - **Cold starts.** Free services sleep. Go starts in about a second; billing is a GraalVM native
   image; the web app shows a "waking up" state; QStash retries cover a sleeping consumer.

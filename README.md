@@ -6,6 +6,16 @@ and merchants receive signed webhooks. It runs publicly end to end on managed fr
 
 > Synthetic data only. Settlequill is a learning and showcase project, not a licensed payment processor.
 
+## Live
+
+| What | URL |
+|---|---|
+| API health | https://api.settlequill.anthonytomas.com/healthz |
+| Status page (Upptime) | https://status.settlequill.anthonytomas.com |
+
+The API runs on a free plan that sleeps when idle, so the first request after a quiet period
+takes up to about a minute while it wakes.
+
 ## Why it exists
 
 To show, in working code, how a payments backend stays correct when things fail:
