@@ -82,7 +82,7 @@ services/billing/   Java 21 / Spring Boot 3, GraalVM native
 web/                Next.js dashboard, checkout, docs, inbox, acquirer-sim API route
 api/                OpenAPI spec and event schemas
 render.yaml         Render blueprint (core; billing added in Phase 3)
-deploy/             terraform (Neon, Upstash, Vercel), docker compose
+deploy/             terraform (Neon, Cloudflare DNS; see deploy/terraform/README.md), docker compose
 tests/              e2e (Playwright), load (k6), chaos, contract
 docs/               ADRs, design docs, runbooks, case studies, diagrams
 ```
