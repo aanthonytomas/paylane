@@ -51,8 +51,24 @@ jobs:
     env:
       NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      PG_CONN_STR: ${{ secrets.PG_CONN_STR }}
     steps:
+      # The pg backend's driver (lib/pq) doesn't send SNI, which Neon uses to
+      # route connections. Pass the endpoint ID explicitly instead:
+      # https://neon.com/sni
+      - name: Add Neon endpoint ID to the state connection string
+        env:
+          RAW_PG_CONN_STR: ${{ secrets.PG_CONN_STR }}
+        run: |
+          host="${RAW_PG_CONN_STR#*@}"
+          host="${host%%[/:?]*}"
+          endpoint="${host%%.*}"
+          case "$RAW_PG_CONN_STR" in
+            *options=*) conn="$RAW_PG_CONN_STR" ;;
+            *\?*) conn="${RAW_PG_CONN_STR}&options=endpoint%3D${endpoint}" ;;
+            *) conn="${RAW_PG_CONN_STR}?options=endpoint%3D${endpoint}" ;;
+          esac
+          echo "::add-mask::$conn"
+          echo "PG_CONN_STR=$conn" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
