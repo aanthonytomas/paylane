@@ -1,9 +1,9 @@
-# Render Blueprint: Paylane's backend on Render's free plan.
+# Render Blueprint: Settlequill's backend on Render's free plan.
 # Secrets (DATABASE_URL, QStash keys, ...) are declared with sync: false and set in the
 # Render dashboard; they never live in git.
 services:
   - type: web
-    name: paylane-core
+    name: settlequill-core
     runtime: docker
     plan: free
     region: ohio

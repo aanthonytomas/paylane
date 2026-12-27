@@ -1,3 +1,3 @@
-module github.com/aanthonytomas/paylane/services/core
+module github.com/aanthonytomas/settlequill/services/core
 
 go 1.27.5
