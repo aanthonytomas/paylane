@@ -62,6 +62,9 @@ Key decisions are recorded in [`docs/adr`](docs/adr):
 - [managed free tiers and their quotas](docs/adr/0002-hosting.md)
 - [only free-forever tools](docs/adr/0004-free-forever-tooling.md)
 - [outbox + QStash instead of Kafka](docs/adr/0005-outbox-qstash.md)
+- [database-backed, versioned settings registry](docs/adr/0006-settings-registry.md)
+
+The [design gap review](docs/design/gap-review.md) lists what the plan was missing and which phase fills each gap.
 
 ## Run locally
 
