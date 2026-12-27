@@ -44,7 +44,7 @@ Everything already exists, so the first plan **imports** the Neon project and th
 Expected changes on that first plan:
 
 - `comment` added to each DNS record ("Managed by Terraform ...").
-- Possibly a quoting-only difference on the two TXT records, if Cloudflare stored them without quotes.
+- TXT values are written with surrounding quotes (`"\"...\""`) because that is how Cloudflare stores them; without the quotes every plan would show a change.
 
 Anything else, especially a replace (`-/+`) on the Neon project, means the code and the real setup differ. Stop and fix the code before applying.
 

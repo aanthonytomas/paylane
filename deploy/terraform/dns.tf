@@ -24,7 +24,7 @@ locals {
     mail_verification = {
       name    = "mail.${local.base}"
       type    = "TXT"
-      content = var.brevo_code
+      content = "\"${var.brevo_code}\""
     }
     mail_dkim1 = {
       name    = "brevo1._domainkey.mail.${local.base}"
@@ -39,7 +39,7 @@ locals {
     mail_dmarc = {
       name    = "_dmarc.mail.${local.base}"
       type    = "TXT"
-      content = "v=DMARC1; p=none; rua=mailto:rua@dmarc.brevo.com"
+      content = "\"v=DMARC1; p=none; rua=mailto:rua@dmarc.brevo.com\""
     }
   }
 }
