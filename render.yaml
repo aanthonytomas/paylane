@@ -21,3 +21,10 @@ services:
       # dashboard after the db-bootstrap workflow creates or rotates the core_app password.
       - key: DATABASE_URL
         sync: false
+      # The web app's origin: sign-in links, CORS and request-forgery checks.
+      - key: WEB_ORIGIN
+        value: https://settlequill.anthonytomas.com
+      # Brevo SMTP relay, smtp://<login>:<smtp-key>@smtp-relay.brevo.com:587 (secret).
+      # Without it, email sign-in answers 503.
+      - key: SMTP_URL
+        sync: false

@@ -12,7 +12,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/aanthonytomas/settlequill/services/core/internal/audit"
+	"github.com/aanthonytomas/settlequill/services/core/internal/identity"
 	"github.com/aanthonytomas/settlequill/services/core/internal/platform/db"
+	"github.com/aanthonytomas/settlequill/services/core/internal/platform/mail"
 	"github.com/aanthonytomas/settlequill/services/core/internal/platform/migrate"
 	"github.com/aanthonytomas/settlequill/services/core/internal/settings"
 )
@@ -23,6 +25,7 @@ type App struct {
 	Gateway  *pgxpool.Pool
 	Audit    *audit.Reader
 	Settings *settings.Service
+	Identity *identity.Service
 
 	pools []*pgxpool.Pool
 }
@@ -38,11 +41,21 @@ var modules = []module{
 	{name: "gateway", maxConns: 2},
 	{name: "audit", migrations: audit.Migrations(), maxConns: 2},
 	{name: "settings", migrations: settings.Migrations(), maxConns: 2},
+	{name: "identity", migrations: identity.Migrations(), maxConns: 4},
+}
+
+// Config is what the modules need from the environment besides the database.
+type Config struct {
+	Logger *slog.Logger
+	// WebOrigin is the web app's origin (sign-in links, CORS, request-forgery checks).
+	WebOrigin string
+	Mailer    mail.Mailer
 }
 
 // Open connects every module, migrates it and loads the settings cache. Each pool idles to
 // zero connections so Neon's compute can scale to zero.
-func Open(ctx context.Context, url string, logger *slog.Logger) (*App, error) {
+func Open(ctx context.Context, url string, cfg Config) (*App, error) {
+	logger := cfg.Logger
 	a := &App{}
 	byName := map[string]*pgxpool.Pool{}
 	for _, m := range modules {
@@ -67,6 +80,12 @@ func Open(ctx context.Context, url string, logger *slog.Logger) (*App, error) {
 		a.Close()
 		return nil, err
 	}
+	id, err := identity.New(byName["identity"], a.Settings, identity.Config{WebOrigin: cfg.WebOrigin, Mailer: cfg.Mailer, Logger: logger})
+	if err != nil {
+		a.Close()
+		return nil, err
+	}
+	a.Identity = id
 	return a, nil
 }
 

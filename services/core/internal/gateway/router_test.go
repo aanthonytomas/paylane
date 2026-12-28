@@ -110,3 +110,31 @@ func TestRequestIDKeptWhenValidReplacedWhenNot(t *testing.T) {
 		}
 	}
 }
+
+func TestCORSAllowsOnlyTheWebApp(t *testing.T) {
+	h := NewRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), Options{AllowedOrigins: []string{"https://app.example"}})
+	preflight := func(origin string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodOptions, "/v1/me", nil)
+		r.Header.Set("Origin", origin)
+		r.Header.Set("Access-Control-Request-Method", "POST")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	w := preflight("https://app.example")
+	if w.Code != http.StatusNoContent || w.Header().Get("Access-Control-Allow-Origin") != "https://app.example" ||
+		w.Header().Get("Access-Control-Allow-Credentials") != "true" ||
+		!strings.Contains(w.Header().Get("Access-Control-Allow-Headers"), "Settlequill-Merchant") {
+		t.Fatalf("allowed preflight: %d %v", w.Code, w.Header())
+	}
+	if w := preflight("https://evil.example"); w.Header().Get("Access-Control-Allow-Origin") != "" {
+		t.Fatalf("foreign origin got CORS headers: %v", w.Header())
+	}
+	r := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+	r.Header.Set("Origin", "https://app.example")
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Header().Get("Access-Control-Allow-Origin") != "https://app.example" || !strings.Contains(w.Header().Get("Vary"), "Origin") {
+		t.Fatalf("simple request headers: %v", w.Header())
+	}
+}
