@@ -11,16 +11,16 @@ name: settlequill
 
 services:
   postgres:
-    image: postgres:16-alpine
+    # Same major version as Neon production. Postgres 18 images keep data under
+    # /var/lib/postgresql/18, so the volume mounts the parent directory.
+    image: postgres:18-alpine
     environment:
       POSTGRES_USER: settlequill
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: settlequill
-      SERVICE_DB_PASSWORD: ${POSTGRES_PASSWORD}
     ports: ["5432:5432"]
     volumes:
-      - pgdata:/var/lib/postgresql/data
-      - ./postgres/init.sh:/docker-entrypoint-initdb.d/10-init.sh:ro
+      - pgdata:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U settlequill -d settlequill"]
       interval: 5s
@@ -37,14 +37,29 @@ services:
     image: axllent/mailpit:v1.21.0
     ports: ["8025:8025", "1025:1025"]
 
+  # One-shot: module roles, schemas and grants, as the database owner (ADR-0007).
+  bootstrap:
+    build: ../../services/core
+    command: ["bootstrap"]
+    environment:
+      DATABASE_OWNER_URL: postgres://settlequill:${POSTGRES_PASSWORD}@postgres:5432/settlequill?sslmode=disable
+      CORE_APP_DB_PASSWORD: ${SERVICE_DB_PASSWORD:?set SERVICE_DB_PASSWORD in .env}
+      BILLING_APP_DB_PASSWORD: ${SERVICE_DB_PASSWORD}
+      ACQUIRER_APP_DB_PASSWORD: ${SERVICE_DB_PASSWORD}
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
   core:
     build: ../../services/core
     environment:
       PORT: "8080"
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: postgres://core_app:${SERVICE_DB_PASSWORD}@postgres:5432/settlequill?sslmode=disable
     ports: ["8080:8080"]
     depends_on:
       postgres: { condition: service_healthy }
+      bootstrap: { condition: service_completed_successfully }
 
 volumes:
   pgdata:

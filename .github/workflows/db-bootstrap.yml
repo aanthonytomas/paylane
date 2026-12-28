@@ -1,0 +1,35 @@
+name: db-bootstrap
+
+# Creates module roles, schemas and login roles in Neon, and rotates login passwords
+# (ADR-0007). Idempotent: running it again changes nothing unless a password changed.
+# Started by hand: it writes to the production database.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-bootstrap
+  cancel-in-progress: false
+
+jobs:
+  bootstrap:
+    runs-on: ubuntu-latest
+    environment: production
+    defaults:
+      run:
+        working-directory: services/core
+    env:
+      # Owner connection (the same direct Neon URL Terraform uses for state).
+      DATABASE_OWNER_URL: ${{ secrets.PG_CONN_STR }}
+      # Optional: when set, the login role is created or its password rotated.
+      CORE_APP_DB_PASSWORD: ${{ secrets.CORE_APP_DB_PASSWORD }}
+      BILLING_APP_DB_PASSWORD: ${{ secrets.BILLING_APP_DB_PASSWORD }}
+      ACQUIRER_APP_DB_PASSWORD: ${{ secrets.ACQUIRER_APP_DB_PASSWORD }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: services/core/go.mod
+      - run: go run ./cmd/core bootstrap
