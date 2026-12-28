@@ -28,3 +28,7 @@ services:
       # Without it, email sign-in answers 503.
       - key: SMTP_URL
         sync: false
+      # Email of the account that becomes platform owner on the next start, if nobody has a
+      # platform role yet. Sign up first. Kept out of git because it is personal data.
+      - key: PLATFORM_OWNER_EMAIL
+        sync: false

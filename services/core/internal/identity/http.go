@@ -25,6 +25,15 @@ func (s *Service) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/auth/verify", s.handleVerify)
 	mux.Handle("POST /v1/auth/sign-out", s.RequireAccount(http.HandlerFunc(s.handleSignOut)))
 	mux.Handle("GET /v1/me", s.RequireAccount(http.HandlerFunc(s.handleMe)))
+
+	mux.HandleFunc("POST /v1/auth/passkeys/sign-in/options", s.handlePasskeySignInOptions)
+	mux.HandleFunc("POST /v1/auth/passkeys/sign-in", s.handlePasskeySignIn)
+	mux.Handle("POST /v1/auth/passkeys/confirm/options", s.RequireAccount(http.HandlerFunc(s.handlePasskeyConfirmOptions)))
+	mux.Handle("POST /v1/auth/passkeys/confirm", s.RequireAccount(http.HandlerFunc(s.handlePasskeyConfirm)))
+	mux.Handle("GET /v1/me/passkeys", s.RequireAccount(http.HandlerFunc(s.handleListPasskeys)))
+	mux.Handle("POST /v1/me/passkeys/options", s.RequireAccount(http.HandlerFunc(s.handlePasskeyOptions)))
+	mux.Handle("POST /v1/me/passkeys", s.RequireAccount(http.HandlerFunc(s.handleAddPasskey)))
+	mux.Handle("DELETE /v1/me/passkeys/{id}", s.RequireAccount(http.HandlerFunc(s.handleRemovePasskey)))
 }
 
 // RequireAccount admits any signed-in person. The actor has no merchant and no permissions;
@@ -174,11 +183,15 @@ func (s *Service) handleVerify(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
+	setSessionCookie(w, raw, sess)
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"account": acc, "session": sess})
+}
+
+func setSessionCookie(w http.ResponseWriter, raw string, sess Session) {
 	http.SetCookie(w, &http.Cookie{
 		Name: CookieName, Value: raw, Path: "/", Expires: sess.ExpiresAt,
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
 	})
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"account": acc, "session": sess})
 }
 
 func (s *Service) handleSignOut(w http.ResponseWriter, r *http.Request) {

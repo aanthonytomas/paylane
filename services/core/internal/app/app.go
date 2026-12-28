@@ -50,12 +50,18 @@ type Config struct {
 	// WebOrigin is the web app's origin (sign-in links, CORS, request-forgery checks).
 	WebOrigin string
 	Mailer    mail.Mailer
+	// PlatformOwnerEmail, when set, gets the platform owner role at startup if nobody has a
+	// platform role yet. It is how a new installation gets its first admin.
+	PlatformOwnerEmail string
 }
 
 // Open connects every module, migrates it and loads the settings cache. Each pool idles to
 // zero connections so Neon's compute can scale to zero.
 func Open(ctx context.Context, url string, cfg Config) (*App, error) {
 	logger := cfg.Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
 	a := &App{}
 	byName := map[string]*pgxpool.Pool{}
 	for _, m := range modules {
@@ -86,6 +92,19 @@ func Open(ctx context.Context, url string, cfg Config) (*App, error) {
 		return nil, err
 	}
 	a.Identity = id
+	if cfg.PlatformOwnerEmail != "" {
+		granted, err := id.EnsurePlatformOwner(ctx, cfg.PlatformOwnerEmail)
+		if err != nil {
+			a.Close()
+			return nil, fmt.Errorf("platform owner: %w", err)
+		}
+		// The email itself is not logged.
+		if granted {
+			logger.Info("platform owner role granted from PLATFORM_OWNER_EMAIL")
+		} else {
+			logger.Info("PLATFORM_OWNER_EMAIL ignored: a platform admin exists or that account has not signed up yet")
+		}
+	}
 	return a, nil
 }
 

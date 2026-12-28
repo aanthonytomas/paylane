@@ -59,6 +59,8 @@ services:
       WEB_ORIGIN: http://localhost:3000
       # Sign-in emails land in Mailpit: http://localhost:8025
       SMTP_URL: smtp://mailpit:1025?tls=off
+      # Optional: this account becomes platform owner at start, if nobody is one yet.
+      PLATFORM_OWNER_EMAIL: ${PLATFORM_OWNER_EMAIL:-}
     ports: ["8080:8080"]
     depends_on:
       postgres: { condition: service_healthy }

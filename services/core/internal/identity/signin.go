@@ -224,18 +224,26 @@ func (s *Service) Verify(ctx context.Context, raw, userAgent string) (Session, A
 			}
 		}
 
-		var hash []byte
-		cookie, hash = newToken()
-		sess = Session{ID: ids.New("ses"), AccountID: acc.ID}
-		return tx.QueryRow(ctx, `INSERT INTO session (id, account_id, token_hash, expires_at, user_agent)
-			VALUES ($1, $2, $3, now() + make_interval(days => $4), left($5, 300))
-			RETURNING created_at, last_seen_at, expires_at`,
-			sess.ID, acc.ID, hash, maxAge, userAgent).Scan(&sess.CreatedAt, &sess.LastSeenAt, &sess.ExpiresAt)
+		sess, cookie, err = startSession(ctx, tx, acc.ID, userAgent, maxAge, false)
+		return err
 	})
 	if err != nil {
 		return Session{}, Account{}, "", err
 	}
 	return sess, acc, cookie, nil
+}
+
+// startSession creates a session lasting maxAgeDays and returns it with its raw cookie token.
+// withPasskey marks it as confirmed with a passkey.
+func startSession(ctx context.Context, tx pgx.Tx, accountID, userAgent string, maxAgeDays int, withPasskey bool) (Session, string, error) {
+	cookie, hash := newToken()
+	sess := Session{ID: ids.New("ses"), AccountID: accountID}
+	err := tx.QueryRow(ctx, `INSERT INTO session (id, account_id, token_hash, expires_at, user_agent, passkey_verified_at)
+		VALUES ($1, $2, $3, now() + make_interval(days => $4), left($5, 300), CASE WHEN $6 THEN now() END)
+		RETURNING created_at, last_seen_at, expires_at, passkey_verified_at`,
+		sess.ID, accountID, hash, maxAgeDays, userAgent, withPasskey).
+		Scan(&sess.CreatedAt, &sess.LastSeenAt, &sess.ExpiresAt, &sess.PasskeyVerifiedAt)
+	return sess, cookie, err
 }
 
 func createAccount(ctx context.Context, tx pgx.Tx, email string) (Account, error) {

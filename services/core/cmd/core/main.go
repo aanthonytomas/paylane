@@ -8,7 +8,8 @@
 //	core bootstrap  create module roles and schemas; needs DATABASE_OWNER_URL (ADR-0007)
 //
 // Only infrastructure comes from the environment (PORT, LOG_LEVEL, DATABASE_URL,
-// DATABASE_OWNER_URL, WEB_ORIGIN, SMTP_URL, MAIL_FROM). Every business value lives in the database (ADR-0006).
+// DATABASE_OWNER_URL, WEB_ORIGIN, SMTP_URL, MAIL_FROM, PLATFORM_OWNER_EMAIL). Every business value
+// lives in the database (ADR-0006).
 package main
 
 import (
@@ -105,7 +106,10 @@ func serve(logger *slog.Logger) error {
 		}
 		// Neon may be waking from scale-to-zero; give connect + migrations time.
 		openCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
-		a, err := app.Open(openCtx, url, app.Config{Logger: logger, WebOrigin: webOrigin, Mailer: mailer})
+		a, err := app.Open(openCtx, url, app.Config{
+			Logger: logger, WebOrigin: webOrigin, Mailer: mailer,
+			PlatformOwnerEmail: os.Getenv("PLATFORM_OWNER_EMAIL"),
+		})
 		cancel()
 		if err != nil {
 			return err
