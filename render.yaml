@@ -17,3 +17,7 @@ services:
     envVars:
       - key: LOG_LEVEL
         value: info
+      # core_app's direct Neon URL (not the pooler: module pools use SET ROLE). Set in the
+      # dashboard after the db-bootstrap workflow creates or rotates the core_app password.
+      - key: DATABASE_URL
+        sync: false
