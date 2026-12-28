@@ -36,7 +36,8 @@ type Mailer interface {
 }
 
 // New returns an SMTP mailer for smtpURL (smtp://user:pass@host:port), or a disabled mailer
-// when smtpURL is empty.
+// when smtpURL is empty. STARTTLS is required; only a local test inbox such as Mailpit may
+// opt out with ?tls=off, and then no credentials are allowed.
 func New(smtpURL, from string) (Mailer, error) {
 	if smtpURL == "" {
 		return Disabled{}, nil
@@ -49,7 +50,10 @@ func New(smtpURL, from string) (Mailer, error) {
 	if err != nil {
 		return nil, fmt.Errorf("mail: invalid from address: %w", err)
 	}
-	s := &SMTP{addr: u.Host, host: u.Hostname(), from: sender}
+	s := &SMTP{addr: u.Host, host: u.Hostname(), from: sender, plain: u.Query().Get("tls") == "off"}
+	if s.plain && u.User != nil {
+		return nil, errors.New("mail: credentials need TLS; remove tls=off or the user and password")
+	}
 	if u.User != nil {
 		pw, _ := u.User.Password()
 		s.auth = smtp.PlainAuth("", u.User.Username(), pw, u.Hostname())
@@ -63,11 +67,13 @@ type Disabled struct{}
 // Send always returns ErrDisabled.
 func (Disabled) Send(context.Context, Message) error { return ErrDisabled }
 
-// SMTP sends through one SMTP server. Credentials are only sent after STARTTLS.
+// SMTP sends through one SMTP server, over STARTTLS unless plain was chosen for a local
+// test inbox.
 type SMTP struct {
 	addr, host string
 	from       *mail.Address
 	auth       smtp.Auth
+	plain      bool
 }
 
 // Send delivers m, honouring ctx's deadline (20 seconds when ctx has none).
@@ -94,12 +100,13 @@ func (s *SMTP) Send(ctx context.Context, m Message) error {
 	defer c.Close()
 	// TLS 1.2 is the floor because third-party SMTP relays do not all offer 1.3 yet; Go
 	// negotiates 1.3 whenever the relay supports it.
-	if ok, _ := c.Extension("STARTTLS"); ok {
+	if !s.plain {
+		if ok, _ := c.Extension("STARTTLS"); !ok {
+			return errors.New("mail: server does not offer STARTTLS; refusing to send in clear text")
+		}
 		if err := c.StartTLS(&tls.Config{ServerName: s.host, MinVersion: tls.VersionTLS12}); err != nil {
 			return fmt.Errorf("mail: starttls: %w", err)
 		}
-	} else if s.auth != nil {
-		return errors.New("mail: server does not offer STARTTLS; refusing to send credentials in clear text")
 	}
 	if s.auth != nil {
 		if err := c.Auth(s.auth); err != nil {

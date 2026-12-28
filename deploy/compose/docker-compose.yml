@@ -58,7 +58,7 @@ services:
       DATABASE_URL: postgres://core_app:${SERVICE_DB_PASSWORD}@postgres:5432/settlequill?sslmode=disable
       WEB_ORIGIN: http://localhost:3000
       # Sign-in emails land in Mailpit: http://localhost:8025
-      SMTP_URL: smtp://mailpit:1025
+      SMTP_URL: smtp://mailpit:1025?tls=off
     ports: ["8080:8080"]
     depends_on:
       postgres: { condition: service_healthy }

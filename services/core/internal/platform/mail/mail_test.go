@@ -67,7 +67,7 @@ func TestSendTalksSMTP(t *testing.T) {
 		}
 	}()
 
-	m, err := New("smtp://"+ln.Addr().String(), "no-reply@mail.example.com")
+	m, err := New("smtp://"+ln.Addr().String()+"?tls=off", "no-reply@mail.example.com")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,10 +80,13 @@ func TestSendTalksSMTP(t *testing.T) {
 		t.Fatalf("server received:\n%s", body)
 	}
 
-	// With credentials configured, a server without STARTTLS gets nothing.
+	// Without tls=off, a server that offers no STARTTLS gets nothing.
 	m, _ = New("smtp://user:secret@"+ln.Addr().String(), "no-reply@mail.example.com")
 	if err := m.Send(ctx, Message{To: "ana@example.com", Subject: "x", Text: "x"}); err == nil {
-		t.Fatal("credentials must never be sent without TLS")
+		t.Fatal("mail must never be sent in clear text unless tls=off was chosen")
+	}
+	if _, err := New("smtp://user:secret@"+ln.Addr().String()+"?tls=off", "no-reply@mail.example.com"); err == nil {
+		t.Fatal("credentials with tls=off must be rejected")
 	}
 }
 

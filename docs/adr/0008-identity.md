@@ -33,7 +33,8 @@ permissions that live in the database so admins can compose their own.
 - A sign-up link carries the business name. The account, merchant and owner membership are
   created only when the link is used, so unverified addresses never create rows.
 
-**Sessions**: an opaque random token in an `HttpOnly`, `Secure`, `SameSite=Lax` cookie; only its
+**Sessions**: an opaque random token in an `HttpOnly`, `Secure` (browsers treat `http://localhost`
+as secure too), `SameSite=Lax` cookie; only its
 hash is stored. A session ends after `auth.session.max_age_days`, or after
 `auth.session.idle_timeout_minutes` without use (the merchant's value when acting for a merchant).
 `last_seen_at` is written at most every five minutes, not on every request, to save database
@@ -51,7 +52,8 @@ membership's role and are loaded per request, so a role change applies at once.
 `auth.admin_requires_passkey` is true (passkeys ship in the next slice).
 
 **Email** goes through a small `Mailer` interface: SMTP to Mailpit locally and to Brevo's SMTP
-relay in production. Without `SMTP_URL` the API refuses sign-in requests with 503 rather than
+relay in production, always over STARTTLS; only a local test inbox may opt out with `?tls=off`,
+and never with credentials. Without `SMTP_URL` the API refuses sign-in requests with 503 rather than
 pretending to send. Message templates move to database rows with the notifications module
 (Phase 4).
 

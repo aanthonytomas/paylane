@@ -52,7 +52,6 @@ type Service struct {
 	mailer    mail.Mailer
 	log       *slog.Logger
 	webOrigin string
-	secure    bool // cookies get the Secure flag when the web app is served over HTTPS
 	now       func() time.Time
 }
 
@@ -71,7 +70,7 @@ func New(pool *pgxpool.Pool, st Settings, cfg Config) (*Service, error) {
 	}
 	return &Service{
 		pool: pool, settings: st, mailer: cfg.Mailer, log: logger,
-		webOrigin: u.Scheme + "://" + u.Host, secure: u.Scheme == "https", now: time.Now,
+		webOrigin: u.Scheme + "://" + u.Host, now: time.Now,
 	}, nil
 }
 

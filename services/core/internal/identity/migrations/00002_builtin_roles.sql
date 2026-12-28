@@ -51,4 +51,9 @@ INSERT INTO role_permission (role_id, permission_key) VALUES
 -- +goose Down
 DELETE FROM role_permission WHERE role_id IN (SELECT id FROM role WHERE merchant_id IS NULL);
 DELETE FROM role WHERE merchant_id IS NULL;
-DELETE FROM permission;
+DELETE FROM permission WHERE key IN (
+    'settings.view', 'settings.merchant.edit', 'members.manage', 'roles.manage', 'api_keys.manage',
+    'audit.read', 'payments.read', 'payments.create', 'refunds.create', 'customers.read',
+    'customers.write', 'billing.manage', 'webhooks.manage', 'settings.platform.edit',
+    'platform.settings.view', 'platform.merchants.read', 'platform.merchants.manage',
+    'platform.admins.manage', 'platform.audit.read', 'platform.fraud.review');
