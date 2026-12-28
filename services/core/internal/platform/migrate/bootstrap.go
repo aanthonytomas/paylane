@@ -81,6 +81,13 @@ func Bootstrap(ctx context.Context, conn *pgx.Conn, l Layout, pw Passwords) (Res
 			}
 			res.RolesCreated = append(res.RolesCreated, m)
 		}
+		// On Neon the owner is not a superuser. Since Postgres 16, creating a role gives its
+		// creator only ADMIN over it, yet creating a schema owned by the role (and changing its
+		// privileges) needs the right to act as it. The owner runs no application code, so
+		// letting it act as module roles widens nothing; logins stay limited by INHERIT FALSE.
+		if _, err := tx.Exec(ctx, "GRANT "+id+" TO CURRENT_USER WITH INHERIT TRUE, SET TRUE"); err != nil {
+			return res, fmt.Errorf("let owner act as %s: %w", m, err)
+		}
 		var schemaExists bool
 		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = $1)", m).Scan(&schemaExists); err != nil {
 			return res, err
