@@ -31,6 +31,8 @@ type Options struct {
 	Ready ReadyFunc
 	// Routes lets modules register their handlers on the shared mux.
 	Routes func(mux *http.ServeMux)
+	// AllowedOrigins may call the API from a browser with cookies (the web app's origin).
+	AllowedOrigins []string
 }
 
 // NewRouter returns the HTTP handler for the core service.
@@ -61,7 +63,36 @@ func NewRouter(logger *slog.Logger, opts Options) http.Handler {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		problem.Write(w, r, problem.NotFound("No endpoint matches "+r.Method+" "+r.URL.Path+". Check the API reference for available paths."))
 	})
-	return withRequestID(withAccessLog(logger, mux))
+	return withRequestID(withAccessLog(logger, withCORS(opts.AllowedOrigins, mux)))
+}
+
+// withCORS lets the listed origins call the API with credentials. Preflights from other
+// origins get no CORS headers, so browsers block them.
+func withCORS(allowed []string, next http.Handler) http.Handler {
+	ok := make(map[string]bool, len(allowed))
+	for _, o := range allowed {
+		ok[o] = true
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		origin := r.Header.Get("Origin")
+		h := w.Header()
+		h.Add("Vary", "Origin")
+		if origin != "" && ok[origin] {
+			h.Set("Access-Control-Allow-Origin", origin)
+			h.Set("Access-Control-Allow-Credentials", "true")
+			h.Set("Access-Control-Expose-Headers", RequestIDHeader+", Retry-After")
+		}
+		if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
+			if ok[origin] {
+				h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE")
+				h.Set("Access-Control-Allow-Headers", "Content-Type, Idempotency-Key, Settlequill-Merchant, "+RequestIDHeader)
+				h.Set("Access-Control-Max-Age", "600")
+			}
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // withRequestID keeps a well-formed inbound X-Request-Id or generates a new one.

@@ -7,8 +7,8 @@
 //	core            serve HTTP (default)
 //	core bootstrap  create module roles and schemas; needs DATABASE_OWNER_URL (ADR-0007)
 //
-// Only what is needed to reach the database comes from the environment (PORT, LOG_LEVEL,
-// DATABASE_URL, DATABASE_OWNER_URL). Every business value lives in the database (ADR-0006).
+// Only infrastructure comes from the environment (PORT, LOG_LEVEL, DATABASE_URL,
+// DATABASE_OWNER_URL, WEB_ORIGIN, SMTP_URL, MAIL_FROM). Every business value lives in the database (ADR-0006).
 package main
 
 import (
@@ -27,6 +27,7 @@ import (
 
 	"github.com/aanthonytomas/settlequill/services/core/internal/app"
 	"github.com/aanthonytomas/settlequill/services/core/internal/gateway"
+	"github.com/aanthonytomas/settlequill/services/core/internal/platform/mail"
 	"github.com/aanthonytomas/settlequill/services/core/internal/platform/migrate"
 )
 
@@ -91,17 +92,27 @@ func serve(logger *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	var opts gateway.Options
+	webOrigin := envOr("WEB_ORIGIN", "http://localhost:3000")
+	opts := gateway.Options{AllowedOrigins: []string{webOrigin}}
 	if url := os.Getenv("DATABASE_URL"); url != "" {
+		// SMTP_URL is a secret (Brevo SMTP key in production); without it sign-in answers 503.
+		mailer, err := mail.New(os.Getenv("SMTP_URL"), envOr("MAIL_FROM", "Settlequill <no-reply@mail.settlequill.anthonytomas.com>"))
+		if err != nil {
+			return err
+		}
+		if _, off := mailer.(mail.Disabled); off {
+			logger.Warn("SMTP_URL not set; email sign-in is off")
+		}
 		// Neon may be waking from scale-to-zero; give connect + migrations time.
 		openCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
-		a, err := app.Open(openCtx, url, logger)
+		a, err := app.Open(openCtx, url, app.Config{Logger: logger, WebOrigin: webOrigin, Mailer: mailer})
 		cancel()
 		if err != nil {
 			return err
 		}
 		defer a.Close()
 		opts.Ready = a.Ready
+		opts.Routes = a.Identity.Routes
 	} else {
 		logger.Warn("DATABASE_URL not set; serving without a database")
 	}
