@@ -49,7 +49,28 @@ may be omitted when the account belongs to exactly one merchant. Permissions com
 membership's role and are loaded per request, so a role change applies at once.
 
 **Platform admin routes** require a platform role, and a passkey-verified session while
-`auth.admin_requires_passkey` is true (passkeys ship in the next slice).
+`auth.admin_requires_passkey` is true.
+
+**Passkeys** (WebAuthn, `go-webauthn`) are bound to the web app's host name. Every prompt
+requires user verification (device PIN, fingerprint or face) and a discoverable credential, so
+a passkey is two factors on its own and supports sign-in without typing an email. There are
+three ceremonies: add a passkey, sign in with one (the new session starts passkey-verified), and
+confirm the current session (step-up). Each prompt's state is a `passkey_ceremony` row that
+lives five minutes and is deleted when answered, so an answer cannot be replayed; it is bound to
+the account that opened it. Credentials are stored whole as JSON. A sign counter that goes
+backwards is refused as a possible clone; synced passkeys report zero and never trip it.
+
+A stolen session cookie must not be enough to get past the admin passkey check, so adding or
+removing a passkey needs a passkey-verified session. The one exception is an account's first
+passkey, which needs an email sign-in from the last `auth.passkey.fresh_sign_in_minutes`.
+`auth.passkey.max_per_account` caps the list. Adding or removing a passkey is audited and
+emailed to the person. Every rejected answer returns the same `passkey_failed` error; the reason
+is logged only.
+
+**The first platform owner**: on startup, the account named by `PLATFORM_OWNER_EMAIL` gets the
+platform owner role, but only while nobody has a platform role. Later changes to the variable do
+nothing, so it cannot be used to take over a running platform. Further platform roles are granted
+through the admin API.
 
 **Email** goes through a small `Mailer` interface: SMTP to Mailpit locally and to Brevo's SMTP
 relay in production, always over STARTTLS; only a local test inbox may opt out with `?tls=off`,

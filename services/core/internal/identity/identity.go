@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/aanthonytomas/settlequill/services/core/internal/platform/mail"
@@ -52,6 +53,7 @@ type Service struct {
 	mailer    mail.Mailer
 	log       *slog.Logger
 	webOrigin string
+	webauthn  *webauthn.WebAuthn
 	now       func() time.Time
 }
 
@@ -68,9 +70,15 @@ func New(pool *pgxpool.Pool, st Settings, cfg Config) (*Service, error) {
 	if logger == nil {
 		logger = slog.Default()
 	}
+	origin := u.Scheme + "://" + u.Host
+	// Passkeys are bound to the web app's host name; browsers refuse them on any other site.
+	wa, err := webauthn.New(&webauthn.Config{RPID: u.Hostname(), RPDisplayName: "Settlequill", RPOrigins: []string{origin}})
+	if err != nil {
+		return nil, fmt.Errorf("identity: passkey setup: %w", err)
+	}
 	return &Service{
 		pool: pool, settings: st, mailer: cfg.Mailer, log: logger,
-		webOrigin: u.Scheme + "://" + u.Host, now: time.Now,
+		webOrigin: origin, webauthn: wa, now: time.Now,
 	}, nil
 }
 
