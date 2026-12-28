@@ -176,6 +176,69 @@ func TestBootstrapRejectsUnknownModuleInLogins(t *testing.T) {
 	}
 }
 
+// TestBootstrapAsNonSuperuserOwner mirrors Neon, where the database owner has CREATEROLE but
+// is not a superuser.
+func TestBootstrapAsNonSuperuserOwner(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	super := ownerURL(t)
+
+	id := ids.New("test")
+	suffix := id[len(id)-10:]
+	owner, dbName := "t_owner_"+suffix, "t_db_"+suffix
+	mod, login := "t_mod_"+suffix, "t_login_"+suffix
+	const ownerPassword = "test-only-owner-password"
+
+	admin, err := pgx.Connect(ctx, super)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer admin.Close(ctx)
+	for _, stmt := range []string{
+		"CREATE ROLE " + owner + " LOGIN CREATEROLE PASSWORD '" + ownerPassword + "'",
+		"CREATE DATABASE " + dbName + " OWNER " + owner,
+	} {
+		if _, err := admin.Exec(ctx, stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		c, err := pgx.Connect(context.Background(), super)
+		if err != nil {
+			return
+		}
+		defer c.Close(context.Background())
+		_, _ = c.Exec(context.Background(), "DROP DATABASE IF EXISTS "+dbName+" WITH (FORCE)")
+		for _, r := range []string{login, mod, owner} {
+			_, _ = c.Exec(context.Background(), "DROP ROLE IF EXISTS "+r)
+		}
+	})
+
+	u, err := url.Parse(withUser(t, super, owner, ownerPassword))
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.Path = "/" + dbName
+	conn, err := pgx.Connect(ctx, u.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+
+	l := migrate.Layout{Modules: []string{mod}, Logins: map[string][]string{login: {mod}}}
+	res, err := migrate.Bootstrap(ctx, conn, l, migrate.Passwords{login: "test-only-login-password"})
+	if err != nil {
+		t.Fatalf("bootstrap as a non-superuser owner: %v", err)
+	}
+	if len(res.SchemasCreated) != 1 || len(res.LoginsCreated) != 1 {
+		t.Fatalf("result = %+v", res)
+	}
+	// Running it again changes nothing and still succeeds.
+	if _, err := migrate.Bootstrap(ctx, conn, l, migrate.Passwords{}); err != nil {
+		t.Fatalf("second run: %v", err)
+	}
+}
+
 func withUser(t *testing.T, raw, user, password string) string {
 	t.Helper()
 	u, err := url.Parse(raw)
