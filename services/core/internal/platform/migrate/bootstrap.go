@@ -147,37 +147,38 @@ func Bootstrap(ctx context.Context, conn *pgx.Conn, l Layout, pw Passwords) (Res
 	return res, tx.Commit(ctx)
 }
 
-// setLogin creates the login role or rotates its password. The password is sent as a SCRAM
-// verifier and quoted by the server's format(), so neither injection nor a plain-text
-// password in the statement is possible.
+// setLogin creates the login role or rotates its password. The statement is built by the
+// server's format(), so the value is always quoted and cannot inject SQL.
+//
+// Normally the password is sent as a SCRAM verifier, so the plain password never reaches the
+// server, its logs or statement statistics. Neon is the exception: it checks role changes in its
+// control plane when the transaction commits and accepts only plain passwords, so on Neon the
+// plain password is sent over the same TLS connection (Neon stores it as SCRAM too).
 func setLogin(ctx context.Context, tx pgx.Tx, login, password string, exists bool) error {
 	if len(password) < 16 {
 		return fmt.Errorf("migrate: password for %s must be at least 16 characters", login)
 	}
-	verifier, err := scramVerifier(password)
+	onNeon, err := isNeon(ctx, tx)
 	if err != nil {
 		return err
 	}
-	// Send a SCRAM verifier so the plain password never reaches the server. Neon passes role
-	// changes to its control plane, which accepts only plain passwords; there, retry with the
-	// plain password over the same TLS connection (Neon stores it as SCRAM too).
-	sp, err := tx.Begin(ctx) // savepoint, so a rejected statement does not abort the transaction
-	if err != nil {
-		return err
+	secret := password
+	if !onNeon {
+		if secret, err = scramVerifier(password); err != nil {
+			return err
+		}
 	}
-	if err := execLogin(ctx, sp, login, verifier, exists); err == nil {
-		return sp.Commit(ctx)
-	} else if !strings.Contains(err.Error(), "only supports being given plaintext passwords") {
-		_ = sp.Rollback(ctx)
-		return fmt.Errorf("set login %s: %w", login, err)
-	}
-	if err := sp.Rollback(ctx); err != nil {
-		return err
-	}
-	if err := execLogin(ctx, tx, login, password, exists); err != nil {
+	if err := execLogin(ctx, tx, login, secret, exists); err != nil {
 		return fmt.Errorf("set login %s: %w", login, redact(err, password))
 	}
 	return nil
+}
+
+// isNeon reports whether the server is a Neon compute, which always has the neon_superuser role.
+func isNeon(ctx context.Context, tx pgx.Tx) (bool, error) {
+	var ok bool
+	err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'neon_superuser')").Scan(&ok)
+	return ok, err
 }
 
 func execLogin(ctx context.Context, tx pgx.Tx, login, secret string, exists bool) error {

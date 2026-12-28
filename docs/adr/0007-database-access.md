@@ -28,8 +28,9 @@ through its API to `neon_superuser`, which can read all data and would undo the 
 `core bootstrap` creates login roles from `<LOGIN>_DB_PASSWORD` variables and rotates their
 passwords on later runs. It sends a SCRAM-SHA-256 verifier, never the plain password, so the
 password cannot appear in server logs or statement statistics. Neon is the exception: it passes
-role changes to its control plane, which accepts only plain passwords, so on Neon bootstrap
-retries with the plain password over the same TLS connection and keeps it out of its own errors.
+role changes to its control plane when the transaction commits and accepts only plain passwords,
+so when bootstrap sees Neon (its `neon_superuser` role exists) it sends the plain password over the
+same TLS connection and keeps it out of its own errors.
 Neon still stores the password as SCRAM.
 
 **The owner may act as module roles.** Neon's owner has `CREATEROLE` but is not a superuser.
