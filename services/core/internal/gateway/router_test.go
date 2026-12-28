@@ -1,6 +1,8 @@
 package gateway
 
 import (
+	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -10,7 +12,48 @@ import (
 )
 
 func testRouter() http.Handler {
-	return NewRouter(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	return NewRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), Options{})
+}
+
+func TestReadyzReportsDependencyFailure(t *testing.T) {
+	h := NewRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), Options{
+		Ready: func(context.Context) error { return errors.New("db down") },
+	})
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status %d, want 503", rec.Code)
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "application/problem+json" {
+		t.Fatalf("content-type %q", ct)
+	}
+	if strings.Contains(rec.Body.String(), "db down") {
+		t.Fatal("internal error text leaked to the client")
+	}
+}
+
+func TestHealthzNeverCallsReady(t *testing.T) {
+	called := false
+	h := NewRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), Options{
+		Ready: func(context.Context) error { called = true; return nil },
+	})
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	if called {
+		t.Fatal("/healthz must not check dependencies (it would wake the database)")
+	}
+}
+
+func TestModuleRoutesAreMounted(t *testing.T) {
+	h := NewRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), Options{
+		Routes: func(mux *http.ServeMux) {
+			mux.HandleFunc("GET /v1/ping", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) })
+		},
+	})
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/ping", nil))
+	if rec.Code != http.StatusTeapot {
+		t.Fatalf("status %d", rec.Code)
+	}
 }
 
 func TestProbes(t *testing.T) {

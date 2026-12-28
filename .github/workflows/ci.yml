@@ -12,8 +12,7 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-# Java (services/billing) and web jobs are added when those projects are scaffolded in Phase 1;
-# the deploy job is added once the Render and Vercel projects are connected.
+# Java (services/billing) and web jobs are added when those projects are scaffolded.
 jobs:
   go:
     name: go (${{ matrix.service }})
@@ -22,6 +21,19 @@ jobs:
       fail-fast: false
       matrix:
         service: [core]
+    # Same Postgres major version as Neon; integration tests skip without TEST_DATABASE_URL.
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: settlequill_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d settlequill_test"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgres://postgres:ci@localhost:5432/settlequill_test?sslmode=disable
     defaults:
       run:
         working-directory: services/${{ matrix.service }}
@@ -72,12 +84,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: validate compose file
-        run: POSTGRES_PASSWORD=ci docker compose -f deploy/compose/docker-compose.yml config --quiet
+        run: POSTGRES_PASSWORD=ci SERVICE_DB_PASSWORD=ci-service-password docker compose -f deploy/compose/docker-compose.yml config --quiet
       - name: smoke test
         run: |
-          POSTGRES_PASSWORD=ci docker compose -f deploy/compose/docker-compose.yml up -d --build --wait postgres core
+          POSTGRES_PASSWORD=ci SERVICE_DB_PASSWORD=ci-service-password docker compose -f deploy/compose/docker-compose.yml up -d --build --wait postgres core
           curl -fsS localhost:8080/healthz
+          curl -fsS localhost:8080/readyz
           curl -fsS -o /dev/null -w '%{http_code}\n' localhost:8080/nope | grep -q 404
       - name: logs on failure
         if: failure()
-        run: POSTGRES_PASSWORD=ci docker compose -f deploy/compose/docker-compose.yml logs
+        run: POSTGRES_PASSWORD=ci SERVICE_DB_PASSWORD=ci-service-password docker compose -f deploy/compose/docker-compose.yml logs

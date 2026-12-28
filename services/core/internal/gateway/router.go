@@ -11,29 +11,55 @@ import (
 	"net/http"
 	"regexp"
 	"time"
+
+	"github.com/aanthonytomas/settlequill/services/core/internal/platform/problem"
+	"github.com/aanthonytomas/settlequill/services/core/internal/platform/reqid"
 )
 
-type ctxKey int
-
-const requestIDKey ctxKey = iota
-
 // RequestIDHeader is echoed back on every response so callers can quote it in support tickets.
-const RequestIDHeader = "X-Request-Id"
+const RequestIDHeader = reqid.Header
 
 var validRequestID = regexp.MustCompile(`^[A-Za-z0-9._-]{8,64}$`)
 
+// ReadyFunc reports whether the service can do useful work (database reachable,
+// migrations applied). It must be fast; /readyz gives it two seconds.
+type ReadyFunc func(ctx context.Context) error
+
+// Options configures the router.
+type Options struct {
+	// Ready backs /readyz. Nil means the service has no dependencies to check yet.
+	Ready ReadyFunc
+	// Routes lets modules register their handlers on the shared mux.
+	Routes func(mux *http.ServeMux)
+}
+
 // NewRouter returns the HTTP handler for the core service.
-func NewRouter(logger *slog.Logger) http.Handler {
+//
+// /healthz answers from memory only: Upptime polls it every 30 minutes, and touching the
+// database there would wake Neon and spend its compute hours (ADR-0002). /readyz checks
+// dependencies and is what deploys and operators use.
+func NewRouter(logger *slog.Logger, opts Options) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
-	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, _ *http.Request) {
-		// Later phases check downstream dependencies (Redis, payments) here.
+	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
+		if opts.Ready != nil {
+			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+			defer cancel()
+			if err := opts.Ready(ctx); err != nil {
+				logger.Warn("not ready", "request_id", reqid.From(r.Context()), "err", err)
+				problem.Write(w, r, problem.Unavailable("A dependency is not reachable yet. Retry in a few seconds."))
+				return
+			}
+		}
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ready"})
 	})
-	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not_found"})
+	if opts.Routes != nil {
+		opts.Routes(mux)
+	}
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		problem.Write(w, r, problem.NotFound("No endpoint matches "+r.Method+" "+r.URL.Path+". Check the API reference for available paths."))
 	})
 	return withRequestID(withAccessLog(logger, mux))
 }
@@ -46,13 +72,8 @@ func withRequestID(next http.Handler) http.Handler {
 			id = newRequestID()
 		}
 		w.Header().Set(RequestIDHeader, id)
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), requestIDKey, id)))
+		next.ServeHTTP(w, r.WithContext(reqid.With(r.Context(), id)))
 	})
-}
-
-func requestIDFrom(ctx context.Context) string {
-	id, _ := ctx.Value(requestIDKey).(string)
-	return id
 }
 
 type statusRecorder struct {
@@ -74,7 +95,7 @@ func withAccessLog(logger *slog.Logger, next http.Handler) http.Handler {
 			return
 		}
 		logger.Info("request",
-			"request_id", requestIDFrom(r.Context()),
+			"request_id", reqid.From(r.Context()),
 			"method", r.Method,
 			"path", r.URL.Path,
 			"status", rec.status,
