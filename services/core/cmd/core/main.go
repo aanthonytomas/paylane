@@ -25,8 +25,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/aanthonytomas/settlequill/services/core/internal/app"
 	"github.com/aanthonytomas/settlequill/services/core/internal/gateway"
-	"github.com/aanthonytomas/settlequill/services/core/internal/platform/db"
 	"github.com/aanthonytomas/settlequill/services/core/internal/platform/migrate"
 )
 
@@ -93,13 +93,15 @@ func serve(logger *slog.Logger) error {
 
 	var opts gateway.Options
 	if url := os.Getenv("DATABASE_URL"); url != "" {
-		// The gateway module's pool backs /readyz; module pools are added as modules land.
-		pool, err := db.ModulePool(ctx, url, "gateway", db.Options{MaxConns: 2, AppName: "settlequill-core"})
+		// Neon may be waking from scale-to-zero; give connect + migrations time.
+		openCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
+		a, err := app.Open(openCtx, url, logger)
+		cancel()
 		if err != nil {
 			return err
 		}
-		defer pool.Close()
-		opts.Ready = pool.Ping
+		defer a.Close()
+		opts.Ready = a.Ready
 	} else {
 		logger.Warn("DATABASE_URL not set; serving without a database")
 	}

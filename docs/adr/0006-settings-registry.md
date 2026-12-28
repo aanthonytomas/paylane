@@ -35,8 +35,11 @@ Option 3.
 - **Guardrails**: values are validated against the schema server-side; money-affecting keys require
   a reason and return an impact preview (for example, how many active subscriptions change); a
   platform setting can require a second approver.
-- **Reads**: each service keeps an in-memory snapshot, loaded at startup and refreshed when
-  Postgres `NOTIFY settings_changed` fires on save. A periodic full reload covers missed notifications.
+- **Reads**: each service keeps an in-memory snapshot, loaded at startup. A save updates the
+  saving process's snapshot at once (write-through); other processes reload the whole snapshot
+  when it is older than `settings.cache.ttl_seconds` (default 30). If a reload fails, the last good
+  snapshot keeps serving and the next read retries. Scheduled values (`effective_from` in the
+  future) are already in the snapshot and take effect on time without a reload.
 - **Seeding**: defaults live in migrations, not in Go or Java constants.
 
 The admin API ships in Phase 2. Screens are generated from the definitions in Phase 6.
@@ -46,4 +49,11 @@ The admin API ships in Phase 2. Screens are generated from the definitions in Ph
 - Adding a setting is a migration plus a definition row; the admin form comes from its schema.
 - Slightly more work per feature: each tunable value needs a definition, a schema and tests for
   the resolution order.
-- Cache staleness is bounded by `NOTIFY` delivery plus the periodic reload interval, itself a setting.
+- Another process sees a change within `settings.cache.ttl_seconds`; the process that saved it sees
+  it immediately.
+
+## Amendment (2026-12-28): TTL reload instead of LISTEN/NOTIFY
+The first draft refreshed caches with Postgres `LISTEN/NOTIFY`. A `LISTEN` needs a connection held
+open forever, which keeps Neon's compute from scaling to zero and would use about 90 of the 100
+free compute-hours a month (ADR-0002). A write-through cache plus a TTL reload costs one small query
+per process per TTL, and only while the process is awake and serving requests.
