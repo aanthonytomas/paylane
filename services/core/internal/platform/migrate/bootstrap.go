@@ -4,8 +4,10 @@ package migrate
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -156,18 +158,47 @@ func setLogin(ctx context.Context, tx pgx.Tx, login, password string, exists boo
 	if err != nil {
 		return err
 	}
+	// Send a SCRAM verifier so the plain password never reaches the server. Neon passes role
+	// changes to its control plane, which accepts only plain passwords; there, retry with the
+	// plain password over the same TLS connection (Neon stores it as SCRAM too).
+	sp, err := tx.Begin(ctx) // savepoint, so a rejected statement does not abort the transaction
+	if err != nil {
+		return err
+	}
+	if err := execLogin(ctx, sp, login, verifier, exists); err == nil {
+		return sp.Commit(ctx)
+	} else if !strings.Contains(err.Error(), "only supports being given plaintext passwords") {
+		_ = sp.Rollback(ctx)
+		return fmt.Errorf("set login %s: %w", login, err)
+	}
+	if err := sp.Rollback(ctx); err != nil {
+		return err
+	}
+	if err := execLogin(ctx, tx, login, password, exists); err != nil {
+		return fmt.Errorf("set login %s: %w", login, redact(err, password))
+	}
+	return nil
+}
+
+func execLogin(ctx context.Context, tx pgx.Tx, login, secret string, exists bool) error {
 	tmpl := "CREATE ROLE %I LOGIN PASSWORD %L"
 	if exists {
 		tmpl = "ALTER ROLE %I LOGIN PASSWORD %L"
 	}
 	var stmt string
-	if err := tx.QueryRow(ctx, "SELECT format($1, $2::text, $3::text)", tmpl, login, verifier).Scan(&stmt); err != nil {
+	if err := tx.QueryRow(ctx, "SELECT format($1, $2::text, $3::text)", tmpl, login, secret).Scan(&stmt); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, stmt); err != nil {
-		return fmt.Errorf("set login %s: %w", login, err)
+	_, err := tx.Exec(ctx, stmt)
+	return err
+}
+
+// redact keeps a password out of error messages and logs.
+func redact(err error, secret string) error {
+	if secret == "" || !strings.Contains(err.Error(), secret) {
+		return err
 	}
-	return nil
+	return errors.New(strings.ReplaceAll(err.Error(), secret, "[redacted]"))
 }
 
 func roleExists(ctx context.Context, tx pgx.Tx, name string) (bool, error) {

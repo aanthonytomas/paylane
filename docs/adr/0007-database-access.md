@@ -27,7 +27,15 @@ keep secrets out of logs, on a free tier with no pre-deploy hook on Render.
 through its API to `neon_superuser`, which can read all data and would undo the isolation.
 `core bootstrap` creates login roles from `<LOGIN>_DB_PASSWORD` variables and rotates their
 passwords on later runs. It sends a SCRAM-SHA-256 verifier, never the plain password, so the
-password cannot appear in server logs or statement statistics.
+password cannot appear in server logs or statement statistics. Neon is the exception: it passes
+role changes to its control plane, which accepts only plain passwords, so on Neon bootstrap
+retries with the plain password over the same TLS connection and keeps it out of its own errors.
+Neon still stores the password as SCRAM.
+
+**The owner may act as module roles.** Neon's owner has `CREATEROLE` but is not a superuser.
+Since Postgres 16 a role's creator gets only `ADMIN` over it, which is not enough to create a
+schema the role owns, so bootstrap grants the owner membership in each module role. The owner
+runs no application code; login roles keep `INHERIT FALSE`.
 
 **Bootstrap** (`core bootstrap`, owner connection): creates module roles, schemas, login roles
 and grants in one idempotent transaction. It runs from the `db-bootstrap` workflow against Neon
